@@ -1,12 +1,12 @@
 import { useEffect, useState, Suspense, lazy, type ComponentType } from 'react';
 
-import { useStore } from './lib/store';
+import { useStore, PERSISTENCE_ERROR_EVENT } from './lib/store';
 import AppRail from './components/AppRail';
 import Sidebar from './components/Sidebar/Sidebar';
 import EditorPanel from './components/Editor/EditorPanel';
 import CommandPalette from './components/CommandPalette';
 import QuickCapture from './components/QuickCapture';
-import { ToastProvider } from './components/Toast';
+import { ToastProvider, useToast } from './components/Toast';
 import { PanelLeft, FileText, Tag, Download, Settings, Search, Scissors, MoreHorizontal, Brain } from 'lucide-react';
 import { useHotkeys } from './hooks/useHotkeys';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
@@ -234,6 +234,7 @@ export default function App() {
 
   return (
     <ToastProvider>
+      <PersistenceErrorToaster />
       {/* Mobile sidebar backdrop */}
       {isCompactShell && mobileSidebarOpen && (
         <div className="mobile-sidebar-backdrop" onClick={() => setMobileSidebarOpen(false)} />
@@ -589,4 +590,27 @@ export default function App() {
       `}</style>
     </ToastProvider>
   );
+}
+
+/** Surfaces background persistence failures (dispatched from the store) as a
+ *  toast so the user is warned when a change may not have been saved. */
+function PersistenceErrorToaster() {
+  const { addToast } = useToast();
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      addToast({
+        type: 'error',
+        message: detail?.message
+          ? `${detail.message}. Your latest change may not be saved.`
+          : 'A change could not be saved.',
+        duration: 6000,
+      });
+    };
+    window.addEventListener(PERSISTENCE_ERROR_EVENT, handler);
+    return () => window.removeEventListener(PERSISTENCE_ERROR_EVENT, handler);
+  }, [addToast]);
+
+  return null;
 }
