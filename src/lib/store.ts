@@ -3,8 +3,23 @@ import { db, type Note, type Folder, INBOX_FOLDER_ID, initializeDefaultData, log
 import { v4 as uuid } from 'uuid';
 import { extractTags, extractLinks, extractTitle, countWords } from './utils';
 import { trackNoteOpen, trackNoteEdit } from './activity-tracker';
+import { logError } from './logger';
 
 let activityLogTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Event name dispatched on `window` when a background persistence write fails.
+ *  The UI listens for this to surface a toast so silent data loss is visible. */
+export const PERSISTENCE_ERROR_EVENT = 'leaf:persistence-error';
+
+/** Report a failed background (non-awaited) DB write. Logs it and notifies the
+ *  UI layer so the user learns their change may not have been saved, instead of
+ *  the failure being swallowed. */
+function reportPersistenceError(message: string, error: unknown): void {
+    logError(message, error);
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(PERSISTENCE_ERROR_EVENT, { detail: { message } }));
+    }
+}
 
 /* ═══════════════════════════════════════════════════════════════
    🍃 Leaf Store — Zustand
@@ -282,19 +297,19 @@ export const useStore = create<LeafState>((set, get) => ({
         const next = normalizeEditorFontSize(size);
         set({ editorFontSize: next });
         applyEditorPreferences(next, get().editorLineHeight, get().editorContentWidth);
-        void db.settings.put({ key: 'editorFontSize', value: String(next) });
+        db.settings.put({ key: 'editorFontSize', value: String(next) }).catch((err) => reportPersistenceError('Failed to save editor font size', err));
     },
     setEditorLineHeight: (lineHeight) => {
         const next = normalizeEditorLineHeight(lineHeight);
         set({ editorLineHeight: next });
         applyEditorPreferences(get().editorFontSize, next, get().editorContentWidth);
-        void db.settings.put({ key: 'editorLineHeight', value: String(next) });
+        db.settings.put({ key: 'editorLineHeight', value: String(next) }).catch((err) => reportPersistenceError('Failed to save editor line height', err));
     },
     setEditorContentWidth: (width) => {
         const next = normalizeEditorContentWidth(width);
         set({ editorContentWidth: next });
         applyEditorPreferences(get().editorFontSize, get().editorLineHeight, next);
-        void db.settings.put({ key: 'editorContentWidth', value: String(next) });
+        db.settings.put({ key: 'editorContentWidth', value: String(next) }).catch((err) => reportPersistenceError('Failed to save editor content width', err));
     },
     resetEditorPreferences: () => {
         set({
@@ -307,11 +322,11 @@ export const useStore = create<LeafState>((set, get) => ({
             DEFAULT_EDITOR_LINE_HEIGHT,
             DEFAULT_EDITOR_CONTENT_WIDTH
         );
-        void Promise.all([
+        Promise.all([
             db.settings.put({ key: 'editorFontSize', value: String(DEFAULT_EDITOR_FONT_SIZE) }),
             db.settings.put({ key: 'editorLineHeight', value: String(DEFAULT_EDITOR_LINE_HEIGHT) }),
             db.settings.put({ key: 'editorContentWidth', value: String(DEFAULT_EDITOR_CONTENT_WIDTH) }),
-        ]);
+        ]).catch((err) => reportPersistenceError('Failed to reset editor preferences', err));
     },
     setSearchQuery: (q) => set({ searchQuery: q }),
 
@@ -319,7 +334,7 @@ export const useStore = create<LeafState>((set, get) => ({
         const resolvedTheme = resolveTheme(theme);
         set({ theme, resolvedTheme });
         applyTheme(theme, get().accentColor);
-        db.settings.put({ key: 'theme', value: theme });
+        db.settings.put({ key: 'theme', value: theme }).catch((err) => reportPersistenceError('Failed to save theme', err));
         localStorage.setItem('theme', theme);
     },
 
@@ -332,7 +347,7 @@ export const useStore = create<LeafState>((set, get) => ({
     setAccentColor: (color) => {
         set({ accentColor: color });
         applyTheme(get().theme, color);
-        db.settings.put({ key: 'accentColor', value: color });
+        db.settings.put({ key: 'accentColor', value: color }).catch((err) => reportPersistenceError('Failed to save accent color', err));
     },
 
     createNote: async (folderId) => {
@@ -407,8 +422,9 @@ export const useStore = create<LeafState>((set, get) => ({
             futureActions: isContentOnlyUpdate ? s.futureActions : []
         }));
 
-        // Persist to DB (non-blocking — don't await)
-        db.notes.update(id, patched);
+        // Persist to DB (non-blocking — don't await). A failure here would
+        // otherwise be an unhandled rejection that silently loses the edit.
+        db.notes.update(id, patched).catch((err) => reportPersistenceError('Failed to save note', err));
 
         // Log first activity of the day immediately, then throttle subsequent writes
         if (updates.content !== undefined) {
@@ -424,13 +440,13 @@ export const useStore = create<LeafState>((set, get) => ({
                 if (!get().todayActive) {
                     logDailyActivity(1).then(() => getStreakData()).then(streakData => {
                         set({ streak: streakData.streak, todayActive: streakData.todayActive });
-                    }).catch(() => { });
+                    }).catch((err) => logError('Failed to update daily activity/streak', err));
                 } else if (!activityLogTimer) {
                     activityLogTimer = setTimeout(() => {
                         activityLogTimer = null;
                         logDailyActivity(1).then(() => getStreakData()).then(streakData => {
                             set({ streak: streakData.streak, todayActive: streakData.todayActive });
-                        }).catch(() => { });
+                        }).catch((err) => logError('Failed to update daily activity/streak', err));
                     }, 5000); // Log at most once every 5 seconds during active editing
                 }
             }

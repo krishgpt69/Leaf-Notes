@@ -1,3 +1,5 @@
+import { logError } from './logger';
+
 type StickerWorkerProgressHandler = (progress: number, stage: string) => void;
 type StickerWorkerPartialHandler = (result: StickerWorkerPartial) => void;
 
@@ -55,6 +57,19 @@ const pendingJobs = new Map<
   }
 >();
 
+/** Reject every in-flight job and tear down the worker so it is re-created on
+ *  the next call. Prevents callers hanging forever after a fatal worker error. */
+function failAllPending(reason: Error) {
+  for (const job of pendingJobs.values()) {
+    job.reject(reason);
+  }
+  pendingJobs.clear();
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+}
+
 function getWorker() {
   if (!worker) {
     worker = new Worker(new URL('../workers/sticker-worker.ts', import.meta.url), { type: 'module' });
@@ -83,6 +98,19 @@ function getWorker() {
       }
 
       pendingJobs.delete(message.id);
+    };
+
+    // A worker-level failure has no job id, so propagate it to every pending
+    // caller rather than leaving their promises unresolved.
+    worker.onerror = (event) => {
+      const message = event.message || 'Sticker worker crashed';
+      logError('Sticker worker error', message);
+      failAllPending(new Error(message));
+    };
+
+    worker.onmessageerror = () => {
+      logError('Sticker worker message error', 'Failed to deserialize a worker message');
+      failAllPending(new Error('Sticker worker message could not be deserialized'));
     };
   }
 

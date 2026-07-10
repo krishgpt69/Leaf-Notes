@@ -5,6 +5,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { db, type Note, type NoteActivity } from './db';
+import { logWarn } from './logger';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -171,36 +172,44 @@ export async function computeDashboardIntelligence(
 
         // Load all activity data in parallel
         const [allActivity, dailyActivity] = await Promise.all([
-            db.noteActivity.orderBy('timestamp').toArray().catch(() => [] as NoteActivity[]),
-            db.activity.orderBy('date').toArray().catch(() => [] as { date: string; notesEdited: number }[]),
+            db.noteActivity.orderBy('timestamp').toArray().catch((err) => {
+                logWarn('Failed to load note activity for intelligence', err);
+                return [] as NoteActivity[];
+            }),
+            db.activity.orderBy('date').toArray().catch((err) => {
+                logWarn('Failed to load daily activity for intelligence', err);
+                return [] as { date: string; notesEdited: number }[];
+            }),
         ]);
 
-        // Each sub-computation is individually wrapped in try-catch
+        // Each sub-computation is individually wrapped in try-catch so one
+        // failure falls back to safe defaults instead of blanking the dashboard.
         let streak: StreakIntelligence;
         try { streak = computeStreakIntelligence(dailyActivity); }
-        catch { streak = DEFAULT_STREAK; }
+        catch (err) { logWarn('Streak intelligence computation failed', err); streak = DEFAULT_STREAK; }
 
         let writing: WritingIntelligence;
         try { writing = computeWritingIntelligence(activeNotes, allActivity, dailyActivity); }
-        catch { writing = { ...DEFAULT_WRITING, totalNotes: activeNotes.length, totalWords: activeNotes.reduce((s, n) => s + (n.wordCount || 0), 0) }; }
+        catch (err) { logWarn('Writing intelligence computation failed', err); writing = { ...DEFAULT_WRITING, totalNotes: activeNotes.length, totalWords: activeNotes.reduce((s, n) => s + (n.wordCount || 0), 0) }; }
 
         let patterns: ProductivityPattern;
         try { patterns = computeProductivityPatterns(allActivity); }
-        catch { patterns = DEFAULT_PATTERNS; }
+        catch (err) { logWarn('Productivity pattern computation failed', err); patterns = DEFAULT_PATTERNS; }
 
         let tasks: TaskIntelligence;
         try { tasks = computeTaskIntelligence(actionItems); }
-        catch { tasks = { ...DEFAULT_TASKS, total: actionItems.length }; }
+        catch (err) { logWarn('Task intelligence computation failed', err); tasks = { ...DEFAULT_TASKS, total: actionItems.length }; }
 
         let insights: TodayInsight[];
         try { insights = computeTodayInsights(writing, streak, patterns, tasks); }
-        catch { insights = []; }
+        catch (err) { logWarn('Today insights computation failed', err); insights = []; }
 
         cachedResult = { streak, writing, patterns, tasks, insights, computedAt: now };
         cacheTime = now;
         return cachedResult;
-    } catch {
+    } catch (err) {
         // Absolute worst case: return safe defaults
+        logWarn('Dashboard intelligence computation failed entirely', err);
         return {
             streak: DEFAULT_STREAK,
             writing: DEFAULT_WRITING,

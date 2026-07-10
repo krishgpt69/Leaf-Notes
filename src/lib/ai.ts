@@ -1,8 +1,24 @@
 // Client side wrapper for the AI Web Worker
 
+import { logError } from './logger';
+
 let worker: Worker | null = null;
 let callbackId = 0;
 const callbacks = new Map<number, { resolve: (value: unknown) => void, reject: (reason?: unknown) => void }>();
+
+/** Reject every in-flight request and tear down the worker so it can be
+ *  re-created on the next call. Without this a fatal worker error would leave
+ *  callers hanging on promises that never settle. */
+function failAllPending(reason: Error) {
+    for (const { reject } of callbacks.values()) {
+        reject(reason);
+    }
+    callbacks.clear();
+    if (worker) {
+        worker.terminate();
+        worker = null;
+    }
+}
 
 function getWorker() {
     if (!worker) {
@@ -21,6 +37,19 @@ function getWorker() {
                 }
                 callbacks.delete(id);
             }
+        };
+
+        // A worker-level failure (load error, uncaught throw) has no request id,
+        // so propagate it to every pending caller instead of swallowing it.
+        worker.onerror = (event) => {
+            const message = event.message || 'AI worker crashed';
+            logError('AI worker error', message);
+            failAllPending(new Error(message));
+        };
+
+        worker.onmessageerror = () => {
+            logError('AI worker message error', 'Failed to deserialize a worker message');
+            failAllPending(new Error('AI worker message could not be deserialized'));
         };
     }
     return worker;

@@ -3,6 +3,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { db, type NoteActivity } from './db';
+import { logWarn } from './logger';
 
 /** In-memory session state — tracks what user is currently doing */
 interface ActiveSession {
@@ -28,12 +29,13 @@ export function trackNoteOpen(noteId: string, wordCount: number) {
         initialWordCount: wordCount,
     };
 
-    // Fire-and-forget write
+    // Fire-and-forget write — non-critical analytics, so we log rather than
+    // interrupt the user, but we don't swallow the failure entirely.
     db.noteActivity.add({
         noteId,
         action: 'open',
         timestamp: Date.now(),
-    }).catch(() => { }); // silently fail
+    }).catch((err) => logWarn('Failed to record note open activity', err));
 }
 
 /** Call when user edits a note (debounced from store) */
@@ -43,7 +45,7 @@ export function trackNoteEdit(noteId: string, wordDelta: number) {
         action: 'edit',
         timestamp: Date.now(),
         wordDelta,
-    }).catch(() => { });
+    }).catch((err) => logWarn('Failed to record note edit activity', err));
 }
 
 /** Call when user leaves a note or closes app */
@@ -59,7 +61,7 @@ export function trackNoteClose(noteId: string, currentWordCount: number) {
         timestamp: Date.now(),
         duration,
         wordDelta,
-    }).catch(() => { });
+    }).catch((err) => logWarn('Failed to record note close activity', err));
 
     activeSession = null;
 }
