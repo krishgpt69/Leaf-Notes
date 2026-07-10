@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { parseDocument } from '../../lib/parser';
 import SelectionToolbar from '../Editor/SelectionToolbar';
 import TodoBlock from './TodoBlock';
@@ -26,6 +27,15 @@ interface DocumentRendererProps {
     onChange?: (newContent: string) => void;
 }
 
+// Allow the small set of inline formatting tags Leaf relies on (e.g. <mark>
+// highlights) on top of rehype-sanitize's safe defaults. Everything not
+// explicitly permitted — script/style/event handlers, javascript: URLs, etc.
+// — is stripped so untrusted note/import content cannot execute code.
+const sanitizeSchema = {
+    ...defaultSchema,
+    tagNames: [...(defaultSchema.tagNames || []), 'mark'],
+};
+
 export default function DocumentRenderer({ content, onChange }: DocumentRendererProps) {
     // Parse document into AST blocks
     const blocks = useMemo(() => parseDocument(content), [content]);
@@ -46,7 +56,7 @@ export default function DocumentRenderer({ content, onChange }: DocumentRenderer
                     if (block.type === 'text') {
                         element = (
                             <div className="block-text">
-                                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}>
                                     {block.content}
                                 </ReactMarkdown>
                             </div>
