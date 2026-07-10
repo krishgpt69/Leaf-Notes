@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useStore } from '../lib/store';
 import { db } from '../lib/db';
-import { buildStreakRuns, parseLocalDateKey } from '../lib/streak-utils';
+import { buildStreakRuns } from '../lib/streak-utils';
+import { parseLocalDateKey } from '../lib/date-utils';
 import {
   FileText,
   Search,

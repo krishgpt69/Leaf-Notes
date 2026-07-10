@@ -935,7 +935,7 @@ export default function EditorPanel() {
             )}
             {activeNote.wordCount > 0 && (
               <span className="editor-meta-item">
-                <BookOpen size={13} /> {Math.ceil(activeNote.wordCount / 200)} min read
+                <BookOpen size={13} /> {readingTime(activeNote.wordCount)}
               </span>
             )}
           </div>

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../../lib/store';
 import { INBOX_FOLDER_ID, type Note, type Folder } from '../../lib/db';
-import { extractPreviewText } from '../../lib/utils';
+import { extractPreviewText, countWords } from '../../lib/utils';
 import { formatContextualTime, formatExactTime } from '../../lib/temporal';
 import { useToast } from '../Toast';
 import {
@@ -263,8 +263,7 @@ export default function Sidebar() {
 
   const getTextStats = React.useCallback((note: Note) => {
     const content = note.content || '';
-    const trimmed = content.trim();
-    const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    const words = countWords(content);
     const characters = content.length;
     return { words, characters };
   }, []);

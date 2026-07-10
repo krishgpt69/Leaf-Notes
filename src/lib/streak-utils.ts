@@ -1,28 +1,13 @@
 import type { DailyActivity } from './db';
+import { addDays, localDateKey, parseLocalDateKey } from './date-utils';
+
+export { addDays, localDateKey, parseLocalDateKey };
 
 export interface StreakRun {
   start: string;
   end: string;
   length: number;
   isCurrent: boolean;
-}
-
-export function localDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-export function parseLocalDateKey(date: string): Date {
-  const [year, month, day] = date.split('-').map(Number);
-  return new Date(year, (month || 1) - 1, day || 1);
-}
-
-export function addDays(dateKey: string, delta: number): string {
-  const d = parseLocalDateKey(dateKey);
-  d.setDate(d.getDate() + delta);
-  return localDateKey(d);
 }
 
 function isNextLocalDate(prev: string, next: string): boolean {

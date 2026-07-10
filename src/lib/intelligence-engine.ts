@@ -5,6 +5,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { db, type Note, type NoteActivity } from './db';
+import { localDateKey, parseLocalDateKey, formatMonthDay } from './date-utils';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -104,20 +105,6 @@ function safeDiv(a: number, b: number): number {
 function safePctChange(current: number, previous: number): number {
     if (previous === 0) return current > 0 ? 100 : 0;
     return Math.round(((current - previous) / previous) * 100);
-}
-
-/** Local date string YYYY-MM-DD (avoids UTC timezone issues) */
-function localDateStr(d: Date): string {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
-
-/** Parse YYYY-MM-DD as local date (not UTC) */
-function parseLocalDate(s: string): Date {
-    const [y, m, d] = s.split('-').map(Number);
-    return new Date(y, m - 1, d);
 }
 
 // ─── Cache ──────────────────────────────────────────────────
@@ -239,7 +226,7 @@ function computeStreakIntelligence(
     // Find current streak using local dates
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const todayStr = localDateStr(today);
+    const todayStr = localDateKey(today);
 
     let current = 0;
     const checkDate = new Date(today);
@@ -249,7 +236,7 @@ function computeStreakIntelligence(
     } else {
         // Check yesterday
         checkDate.setDate(checkDate.getDate() - 1);
-        const yesterdayStr = localDateStr(checkDate);
+        const yesterdayStr = localDateKey(checkDate);
         if (!activeDates.has(yesterdayStr)) {
             current = 0;
         } else {
@@ -263,7 +250,7 @@ function computeStreakIntelligence(
         const countDate = new Date(startDate);
         for (let i = 1; i < 365; i++) {
             countDate.setDate(countDate.getDate() - 1);
-            if (activeDates.has(localDateStr(countDate))) {
+            if (activeDates.has(localDateKey(countDate))) {
                 current++;
             } else {
                 break;
@@ -276,8 +263,8 @@ function computeStreakIntelligence(
     let streakLen = 1;
 
     for (let i = 1; i < sortedDates.length; i++) {
-        const prev = parseLocalDate(sortedDates[i - 1]);
-        const curr = parseLocalDate(sortedDates[i]);
+        const prev = parseLocalDateKey(sortedDates[i - 1]);
+        const curr = parseLocalDateKey(sortedDates[i]);
         const diffDays = Math.round((curr.getTime() - prev.getTime()) / DAY_MS);
 
         if (diffDays === 1) {
@@ -331,7 +318,7 @@ function computeStreakIntelligence(
         const daysNeeded = 30 - current;
         const targetDate = new Date();
         targetDate.setDate(targetDate.getDate() + daysNeeded);
-        prediction = `At this pace, 30-day streak by ${targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+        prediction = `At this pace, 30-day streak by ${formatMonthDay(targetDate)}`;
     } else if (current >= 30) {
         prediction = `Amazing! ${current}-day streak and counting!`;
     }
@@ -392,8 +379,8 @@ function computeWritingIntelligence(
     // Span = days between first and last activity, at least 1
     let spanDays = 1;
     if (dailyActivity.length >= 2) {
-        const first = parseLocalDate(dailyActivity[0].date);
-        const last = parseLocalDate(dailyActivity[dailyActivity.length - 1].date);
+        const first = parseLocalDateKey(dailyActivity[0].date);
+        const last = parseLocalDateKey(dailyActivity[dailyActivity.length - 1].date);
         spanDays = Math.max(1, Math.round((last.getTime() - first.getTime()) / DAY_MS) + 1);
     } else if (dailyActivity.length === 1) {
         spanDays = 1;
@@ -421,7 +408,7 @@ function computeWritingIntelligence(
     let thisWeekEdits = 0;
     let lastWeekEdits = 0;
     for (const d of dailyActivity) {
-        const dt = parseLocalDate(d.date).getTime();
+        const dt = parseLocalDateKey(d.date).getTime();
         if (dt >= thisWeekStart) thisWeekEdits += d.notesEdited;
         else if (dt >= lastWeekStart) lastWeekEdits += d.notesEdited;
     }
@@ -434,7 +421,7 @@ function computeWritingIntelligence(
     let thisMonthEdits = 0;
     let lastMonthEdits = 0;
     for (const d of dailyActivity) {
-        const dt = parseLocalDate(d.date).getTime();
+        const dt = parseLocalDateKey(d.date).getTime();
         if (dt >= thisMonthStart) thisMonthEdits += d.notesEdited;
         else if (dt >= lastMonthStart) lastMonthEdits += d.notesEdited;
     }
