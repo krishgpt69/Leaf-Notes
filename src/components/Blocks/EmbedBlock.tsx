@@ -5,23 +5,50 @@ interface EmbedBlockProps {
   block: ParsedBlock;
 }
 
+// Match a hostname exactly or as a subdomain of an allowed domain, so that
+// look-alike hosts (e.g. "vimeo.com.evil.com") cannot slip through.
+function hostMatches(hostname: string, domain: string): boolean {
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
+
 export default function EmbedBlock({ block }: EmbedBlockProps) {
   const url = block.content.trim();
 
   if (!url) return null;
 
-  // Extremely basic heuristic for Youtube vs others
-  const isYoutube = url.includes('youtube.com') || url.includes('youtu.be');
-  const isVimeo = url.includes('vimeo.com');
-  const isTwitter = url.includes('twitter.com') || url.includes('x.com');
+  // Parse against the real host instead of naive substring checks. Only
+  // http(s) URLs from trusted providers are ever placed into an <iframe> src;
+  // anything else falls back to a plain link, preventing iframe injection
+  // (e.g. javascript: URLs or attacker-controlled hosts).
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = null;
+  }
 
-  let embedUrl = url;
+  const isHttp = parsed?.protocol === 'https:' || parsed?.protocol === 'http:';
+  const host = parsed && isHttp ? parsed.hostname.toLowerCase() : '';
+
+  const isYoutube = host !== '' && (hostMatches(host, 'youtube.com') || hostMatches(host, 'youtu.be'));
+  const isVimeo = host !== '' && hostMatches(host, 'vimeo.com');
+  const isTwitter = host !== '' && (hostMatches(host, 'twitter.com') || hostMatches(host, 'x.com'));
+
+  // Only expose http(s) links in the fallback anchor; block javascript:/data:
+  // and other dangerous schemes.
+  const safeLinkUrl = isHttp ? url : null;
+
+  let embedUrl: string | null = null;
 
   if (isYoutube) {
-    // Extract ID (naive approach for MVP)
     const match = url.match(/(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/i);
     if (match && match[1]) {
       embedUrl = `https://www.youtube.com/embed/${match[1]}`;
+    }
+  } else if (isVimeo) {
+    const match = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+    if (match && match[1]) {
+      embedUrl = `https://player.vimeo.com/video/${match[1]}`;
     }
   }
 
@@ -37,7 +64,7 @@ export default function EmbedBlock({ block }: EmbedBlockProps) {
       </div>
 
       <div className="embed-container">
-        {(isYoutube || isVimeo) ? (
+        {embedUrl ? (
           <iframe
             src={embedUrl}
             title="Embedded content"
@@ -45,12 +72,18 @@ export default function EmbedBlock({ block }: EmbedBlockProps) {
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />
-        ) : (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="embed-fallback-link">
+        ) : safeLinkUrl ? (
+          <a href={safeLinkUrl} target="_blank" rel="noopener noreferrer" className="embed-fallback-link">
             <LinkIcon size={24} className="text-accent mb-2" />
             <span>Open Embedded Link</span>
             <span className="embed-url-text">{url}</span>
           </a>
+        ) : (
+          <div className="embed-fallback-link">
+            <LinkIcon size={24} className="text-accent mb-2" />
+            <span>Unsupported or unsafe link</span>
+            <span className="embed-url-text">{url}</span>
+          </div>
         )}
       </div>
 
