@@ -2,15 +2,9 @@ import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useStore } from '../lib/store';
 import { db } from '../lib/db';
 import { Sun, Moon, Monitor, X, Download, Upload, Shield, CheckCircle, AlertTriangle, Loader } from 'lucide-react';
+import { localDateKey } from '../lib/date-utils';
 
 type BackupStatus = 'idle' | 'exporting' | 'importing' | 'success' | 'error';
-
-function localDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 function ActivityHeatmap() {
   const [activity, setActivity] = useState<Map<string, number>>(new Map());

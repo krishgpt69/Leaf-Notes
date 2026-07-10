@@ -3,6 +3,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import type { Note } from './db';
+import { formatMonthDay } from './date-utils';
 
 /* ─── Helpers ─── */
 
@@ -33,7 +34,7 @@ function getDayName(ts: number): string {
 }
 
 function getMonthDay(ts: number): string {
-    return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return formatMonthDay(ts);
 }
 
 /* ─── Core Contextual Timestamp ─── */

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useStore } from '../../lib/store';
 import { db } from '../../lib/db';
-import { buildStreakRuns, parseLocalDateKey } from '../../lib/streak-utils';
+import { buildStreakRuns } from '../../lib/streak-utils';
+import { localDateKey, parseLocalDateKey, formatMonthDay } from '../../lib/date-utils';
 
 import {
     computeDashboardIntelligence,
@@ -12,8 +13,7 @@ import {
 } from '../../lib/intelligence-engine';
 
 function formatDateLabel(date: string) {
-    const parsed = parseLocalDateKey(date);
-    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(parsed);
+    return formatMonthDay(parseLocalDateKey(date));
 }
 
 function formatDateLabelWithYear(date: string) {
@@ -29,13 +29,6 @@ function formatFullDateLabel(date: string) {
         day: 'numeric',
         year: 'numeric',
     }).format(parsed);
-}
-
-function localDateKey(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
 }
 
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

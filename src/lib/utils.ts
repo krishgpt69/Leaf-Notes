@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { parseDocument } from './parser';
+import { formatMonthDay } from './date-utils';
 
 /* ─── Debounce Hook ─── */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -128,10 +129,7 @@ export function relativeTime(timestamp: number | string): string {
     if (hours < 24) return `${hours}h ago`;
     const days = Math.floor(hours / 24);
     if (days < 7) return `${days}d ago`;
-    return new Date(ts).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-    });
+    return formatMonthDay(ts);
 }
 
 /* ─── Truncate ─── */
